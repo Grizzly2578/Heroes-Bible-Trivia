@@ -240,12 +240,12 @@ class shop(commands.Cog):
             embed.add_field(
                 name="Syntax:",
                 value=
-                f"<:GUI:953128943974776913> `{self.bot.get_msg_prefix(self.bot, ctx)}buy` `item` `ammount`",
+                f"<:GUI:953128943974776913> `{await self.bot.get_msg_prefix(self.bot, ctx)}buy` `item` `ammount`",
                 inline=False)
             embed.add_field(
                 name="Examples:",
                 value=
-                f"`{self.bot.get_msg_prefix(self.bot, ctx)}buy donut 1`\n<:GUI:953128943974776913> You will be given a Donut for a certain ammount of Manna.",
+                f"`{await self.bot.get_msg_prefix(self.bot, ctx)}buy donut 1`\n<:GUI:953128943974776913> You will be given a Donut for a certain ammount of Manna.",
                 inline=False)
             await ctx.reply(embed=embed)
 
@@ -256,12 +256,12 @@ class shop(commands.Cog):
             embed.add_field(
                 name="Syntax:",
                 value=
-                f"<:GUI:953128943974776913> `{self.bot.get_msg_prefix(self.bot, ctx)}buy` `item` `ammount`",
+                f"<:GUI:953128943974776913> `{await self.bot.get_msg_prefix(self.bot, ctx)}buy` `item` `ammount`",
                 inline=False)
             embed.add_field(
                 name="Examples:",
                 value=
-                f"`{self.bot.get_msg_prefix(self.bot, ctx)}buy donut 1`\n<:GUI:953128943974776913> You will be given a Donut for a certain ammount of Manna.",
+                f"`{await self.bot.get_msg_prefix(self.bot, ctx)}buy donut 1`\n<:GUI:953128943974776913> You will be given a Donut for a certain ammount of Manna.",
                 inline=False)
             await ctx.reply(embed=embed)
 

@@ -447,33 +447,48 @@
             "DONUT": {
                 "count": 5
             },
+            "MYCRATE": {
+                "count": 0
+            },
             "SATCHEL": {
                 "count": 1
             }
         },
-        "cmds_ran": 295,
+        "cmds_ran": 296,
         "correct_answers": 0,
         "effects": {
+            "ABRAHAM": {
+                "count": 92
+            },
+            "DANIEL": {
+                "count": 77
+            },
             "ELIJAH": {
-                "count": 3
+                "count": 96
             },
             "FRIDAY": {
-                "count": 1
+                "count": 64
             },
             "JESUS": {
-                "count": 2
+                "count": 79
             },
             "JONAH": {
-                "count": 2
+                "count": 109
+            },
+            "JOSHUA": {
+                "count": 63
             },
             "LAZARUS": {
-                "count": 5
+                "count": 51
+            },
+            "REVELATION": {
+                "count": 78
             }
         },
-        "level": 18,
-        "manna": 12435,
-        "name": "Paddington#6969",
-        "points": 4600,
+        "level": 37,
+        "manna": 15069,
+        "name": "paddington1514",
+        "points": 9207,
         "streak": 229,
         "wrong_answers": 0
     },
@@ -673,8 +688,8 @@
                 "count": 1
             }
         },
-        "cmds_ran": 1820,
-        "correct_answers": 16,
+        "cmds_ran": 1869,
+        "correct_answers": 19,
         "effects": {
             "ABRAHAM": {
                 "count": 2
@@ -695,10 +710,10 @@
             }
         },
         "level": 37,
-        "manna": 16350,
+        "manna": 16701,
         "name": "grizzly2578",
-        "points": 9279,
-        "streak": 3,
+        "points": 9354,
+        "streak": 6,
         "wrong_answers": 0
     },
     "917153682599084062": {
@@ -760,17 +775,17 @@
                 "count": 2
             },
             "DONUT": {
-                "count": 4
+                "count": 5
             },
             "MYCRATE": {
-                "count": 6
+                "count": 28
             }
         },
         "cmds_ran": 0,
         "correct_answers": 0,
         "effects": {},
         "level": 0,
-        "manna": 18761,
+        "manna": 36761,
         "name": "Heroes Bible Trivia Bot#8475",
         "points": 0,
         "streak": 777,

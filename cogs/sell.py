@@ -104,9 +104,9 @@ class sell_cog(commands.Cog):
             for item_id in self.user_sellable_items:
                 formatted_embed_desc = formatted_embed_desc + f"\n{self.shop[item_id]['icon']} **{self.shop[item_id]['name']}** ({self.user_sellable_items[item_id]}) ─ 🌾 {format(self.shop[item_id]['sell_price'],',')}\n{self.shop[item_id]['description']}"
             if formatted_embed_desc != "":
-                self.user_sellable_items_embed.description = formatted_embed_desc + f"\n\n `{self.bot.get_msg_prefix(self.bot, ctx)}sell 1 donut`\n<:GUI:953128943974776913> You will be given a Donut for a certain ammount of Manna."
+                self.user_sellable_items_embed.description = formatted_embed_desc + f"\n\n `{await self.bot.get_msg_prefix(self.bot, ctx)}sell 1 donut`\n<:GUI:953128943974776913> You will be given a Donut for a certain ammount of Manna."
             elif formatted_embed_desc == "":
-                self.user_sellable_items_embed.description = f"**Looks like you don't have any items to sell**\n\n `{self.bot.get_msg_prefix(self.bot, ctx)}sell 1 donut`\n<:GUI:953128943974776913> You will be given a Donut for a certain ammount of Manna."
+                self.user_sellable_items_embed.description = f"**Looks like you don't have any items to sell**\n\n `{await self.bot.get_msg_prefix(self.bot, ctx)}sell 1 donut`\n<:GUI:953128943974776913> You will be given a Donut for a certain ammount of Manna."
             return await ctx.reply(embed=self.user_sellable_items_embed)
 
         self.item_sell_price = self.shop[self.item]['sell_price']

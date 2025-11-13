@@ -1,14 +1,24 @@
+# ...existing code...
+# Ignore compiled Python files
+*.pyc
 __pycache__/
+
+# Ignore Node.js dependency directory
+node_modules/
+
+# Ignore cache/config/local/upm folders (root and nested)
 .cache/
 .config/
 .local/
 .upm/
-.pyc
-.pkl
-.venv
-/__pycache__
-/cogs/__pycache__
-*.pyc
-/cogs/__pycache__
-/venv
+
+# Ignore environment file with secrets
 .env
+
+# Ignore log files
+*.log
+
+# Ignore IDE-specific files
+.idea/
+.vscode/
+# ...existing code...

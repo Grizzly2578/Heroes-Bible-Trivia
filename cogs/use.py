@@ -34,13 +34,13 @@ with open("shop.json", "r") as f2:
     shop = json.load(f2)
 
 
-async def use_mycrate(ctx, user, count):
+async def use_mycrate(self, ctx, user, count):
     with open("save.json", "r") as f:
         users = json.load(f)
     if "SATCHEL" not in users[str(user.id)]['bag']:
         embed = nextcord.Embed(
             title="OH I DROPPED IT",
-            description="You Can't Buy This Item Without A Satchel",
+            description="You Can't Use This Item Without A Satchel",
             color=0xF7D600)
         await ctx.reply(embed=embed)
         return
@@ -87,11 +87,11 @@ async def use_mycrate(ctx, user, count):
             f"`{int(count)}`{effects[effects2]['icon']}** - {effects[effects2]['name']}**",
             value=f"*{effects[effects2]['description']}*",
             inline=False)
-    await self.bot.zero_item_fix()
+    await self.bot.zero_item_fix(user.id)
     await ctx.reply(embed=embed)
 
 
-async def use_donut(ctx, user, count):
+async def use_donut(self, ctx, user, count):
     random_xp = random.randint(2500, 5000)
     users[str(user.id)]['points'] += random_xp
     users[str(user.id)]['bag']['DONUT']['count'] -= int(count)
@@ -109,7 +109,7 @@ async def use_donut(ctx, user, count):
     await ctx.reply(embed=embed)
 
 
-async def use_bread(ctx, user, count):
+async def use_bread(self, ctx, user, count):
     random_xp = random.randint(2500, 5000)
     users[str(user.id)]['points'] += random_xp
     users[str(user.id)]['bag']['BREAD']['count'] -= int(count)
@@ -127,7 +127,7 @@ async def use_bread(ctx, user, count):
     await ctx.reply(embed=embed)
 
 
-async def use_chicken(ctx, user, count):
+async def use_chicken(self, ctx, user, count):
     random_xp = random.randint(2500, 5000)
     users[str(user.id)]['points'] += random_xp
     users[str(user.id)]['bag']['CHICKEN']['count'] -= int(count)
@@ -145,19 +145,19 @@ async def use_chicken(ctx, user, count):
     await ctx.reply(embed=embed)
 
 
-async def use_item(ctx, user, count, item):
+async def use_item(self, ctx, user, count, item):
     item = item.upper()
     if item == "MYCRATE":
-        await use_mycrate(ctx, user, count)
+        await use_mycrate(self, ctx, user, count)
         return
     if item == "DONUT":
-        await use_donut(ctx, user, count)
+        await use_donut(self, ctx, user, count)
         return
     if item == "BREAD":
-        await use_bread(ctx, user, count)
+        await use_bread(self, ctx, user, count)
         return
     if item == "CHICKEN":
-        await use_chicken(ctx, user, count)
+        await use_chicken(self, ctx, user, count)
         return
     else:
         await ctx.reply(embed=unsusable_item)
@@ -192,23 +192,23 @@ class use(commands.Cog):
                         await self.bot.new_user(user)
                         await ctx.reply(embed=no_item1)
                     else:
-                        await use_item(ctx, user, count, item)
+                        await use_item(self, ctx, user, count, item)
 
-    @use.error
-    async def use_error(self, ctx: commands.Context, error):
-        if isinstance(error, commands.CommandInvokeError):
-            embed = nextcord.Embed(title="Invalid Usage!", color=0xED4245)
-            embed.add_field(
-                name="Syntax:",
-                value=
-                f"<:GUI:953128943974776913> `{self.bot.get_msg_prefix(self.bot, ctx)}use` `item` `ammount`",
-                inline=False)
-            embed.add_field(
-                name="Examples:",
-                value=
-                f"`{self.bot.get_msg_prefix(self.bot, ctx)}use donut 1`\n<:GUI:953128943974776913> One of your donut will be used.",
-                inline=False)
-            await ctx.reply(embed=embed)
+    # @use.error
+    # async def use_error(self, ctx: commands.Context, error):
+    #     if isinstance(error, commands.CommandInvokeError):
+    #         embed = nextcord.Embed(title="Invalid Usage!", color=0xED4245)
+    #         embed.add_field(
+    #             name="Syntax:",
+    #             value=
+    #             f"<:GUI:953128943974776913> `{await self.bot.get_msg_prefix(self.bot, ctx)}use` `item` `ammount`",
+    #             inline=False)
+    #         embed.add_field(
+    #             name="Examples:",
+    #             value=
+    #             f"`{await self.bot.get_msg_prefix(self.bot, ctx)}use donut 1`\n<:GUI:953128943974776913> One of your donut will be used.",
+    #             inline=False)
+    #         await ctx.reply(embed=embed)
 
 
 def setup(bot):

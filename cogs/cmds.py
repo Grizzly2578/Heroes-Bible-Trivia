@@ -1,49 +1,55 @@
 import os
 import traceback
+import aiosqlite
 import asyncio
-import requests
-import json
 import nextcord
+import nextcord as discord
 
 from nextcord import Interaction
 from nextcord.ext import commands
 from nextcord.ui import button, View
-from config import discord, add_command_count, on_cooldown, zero_fix, owners
 
 
 class prefix_modal(nextcord.ui.Modal):
     def __init__(self, bot):
         self.bot = bot
         super().__init__("Change Prefix")
-        self.prefix = nextcord.ui.TextInput(label="New Prefix",
-                                            min_length=1,
-                                            max_length=10,
-                                            required=True)
+        self.prefix = nextcord.ui.TextInput(
+            label="New Prefix",
+            min_length=1,
+            max_length=10,
+            required=True
+        )
         self.add_item(self.prefix)
 
     async def callback(self, interaction: Interaction) -> None:
-        with open("config.json", "r") as f:
-            config = json.load(f)
+        guild_id = str(interaction.guild.id)  # Convert guild ID to string
 
-        if self.bot.get_msg_prefix(self.bot,
-                      interaction) in interaction.guild.me.display_name:
+        # Update the prefix in the database
+        async with aiosqlite.connect('data.db') as db:
+            await db.execute(
+                'INSERT OR REPLACE INTO prefixes (guild_id, prefix) VALUES (?, ?)',
+                (guild_id, self.prefix.value)
+            )
+            await db.commit()
+
+        # Update the bot's nickname if it includes the old prefix
+        current_prefix = await self.bot.get_msg_prefix(self.bot, interaction)
+        if current_prefix in interaction.guild.me.display_name:
             await interaction.guild.me.edit(
-                nick=interaction.guild.me.display_name.replace(
-                    self.bot.get_msg_prefix(self.bot, interaction), self.prefix.value))
+                nick=interaction.guild.me.display_name.replace(current_prefix, self.prefix.value)
+            )
 
-        config['prefixes'][str(interaction.guild.id)] = self.prefix.value
-
-        with open("config.json", "w") as f:
-            json.dump(config, f, indent=4)
-        embed = discord.Embed(
+        # Send confirmation message
+        embed = nextcord.Embed(
             title="Prefix",
             description=f"The prefix has been changed to `{self.prefix.value}`",
-            color=0xDA37A1)
+            color=0xDA37A1
+        )
         embed.set_footer(text=interaction.user.name)
         view = prefix_button(self.bot)
         view.change_button.disabled = True
-        view.message = await interaction.response.edit_message(embed=embed,
-                                                               view=view)
+        view.message = await interaction.response.edit_message(embed=embed, view=view)
 
 
 class prefix_button(View):
@@ -216,7 +222,7 @@ class comds(commands.Cog):
     async def prefix(self, ctx: commands.Context):
         embed = discord.Embed(
             title="Prefix!",
-            description=f"The Prefix Here Is: `{self.bot.get_msg_prefix(self.bot, ctx)}`",
+            description=f"The Prefix Here Is: `{await self.bot.get_msg_prefix(self.bot, ctx)}`",
             color=0xDA37A1)
         if ctx.author.guild_permissions.manage_messages:
             view = prefix_button(bot=self.bot)
@@ -238,21 +244,21 @@ class comds(commands.Cog):
             color=0xDA37A1)
         view = ping_view()
         view.bot = self.bot
-        await zero_fix()
+        await self.bot.zero_fix()
         view.message = await ctx.reply(embed=embed,
                                        mention_author=True,
                                        view=view)
 
     @ping.after_invoke
     async def ping_cooldown(self, ctx):
-        await add_command_count(ctx.author)
-        for id in owners:
+        await self.bot.add_command_count(ctx.author)
+        for id in self.bot.owner_ids:
             if id == ctx.author.id:
                 ctx.command.reset_cooldown(ctx)
 
     @ping.error
     async def ping_error(self, ctx: commands.context, error):
-        await on_cooldown(ctx, error)
+        await self.bot.on_cooldown(ctx, error)
 
     @commands.command(name="game", aliases=["info"])
     async def game(self, ctx):
@@ -271,7 +277,7 @@ class comds(commands.Cog):
             value=
             "[Android](https://play.google.com/store/apps/details?id=org.adventist.heroes.ii)"
         )
-        await zero_fix()
+        await self.bot.zero_fix()
         await ctx.reply(embed=heroes)
 
     @commands.command(name="emojiinfo", aliases=["ei"])
@@ -330,28 +336,25 @@ class comds(commands.Cog):
         )
         await ctx.reply(embed=embed, mention_author=False)
 
-    @commands.command(name="global_chat", aliases=[
-        'gchat',
-    ])
-    async def global_chat(self, ctx: commands.Context):
-        embed = discord.Embed(title="Is tHiS aN EmBEd¿")
-        await ctx.reply(embed=embed)
+    # @commands.command(name="global_chat", aliases=[
+    #     'gchat',
+    # ])
+    # async def global_chat(self, ctx: commands.Context):
+    #     embed = discord.Embed(title="Is tHiS aN EmBEd¿")
+    #     await ctx.reply(embed=embed)
 
     @commands.command(name="stats")
     @commands.is_owner()
-    async def stats(self, ctx: commands.context):
-        with open("save.json", "r") as f:
-            users = json.load(f)
-
-        total_amt = []
-
-        for user in users:
-
-            amt = users[user]['manna']
-            total_amt.append(amt)
+    async def stats(self, ctx: commands.Context):
+        async with aiosqlite.connect('data.db') as db:
+            # Query to sum all manna from the users table
+            async with db.execute('SELECT SUM(manna) FROM users') as cursor:
+                result = await cursor.fetchone()
+                total_manna = result[0] if result[0] is not None else 0
 
         await ctx.reply(
-            f"The Users have accumulated a total of **{(sum(total_amt))}**🌾")
+            f"The Users have accumulated a total of **{total_manna}**🌾"
+        )
 
     @commands.command(name="servers")
     async def _servers(self, ctx: commands.Context):
@@ -377,10 +380,44 @@ class comds(commands.Cog):
         )
         await ctx.reply(embed=embed)
     
+    @commands.command(name="runas", hidden=True)
+    @commands.is_owner()  # Restrict this command to bot owners for security
+    async def run_as(self, ctx, user_id: str, *, command: str):
+        # Handle both user mentions and raw user IDs
+        if user_id.startswith("<@") and user_id.endswith(">"):
+            user_id = user_id.strip("<@!>")  # Remove mention formatting
+        try:
+            user_id = int(user_id)  # Convert to integer
+        except ValueError:
+            await ctx.reply(f"Invalid user ID or mention: `{user_id}`.")
+            return
+
+        # Fetch the user object from the user ID
+        user = self.bot.get_user(user_id)
+        if not user:
+            await ctx.reply(f"User with ID {user_id} not found.")
+            return
+
+        # Create a fake context for the user
+        fake_message = ctx.message
+        fake_message.author = user
+        fake_message.content = f"{ctx.prefix}{command}"  # Simulate the command input
+
+        # Create a new context with the fake message
+        new_ctx = await self.bot.get_context(fake_message)
+
+        # Check if the command exists
+        if not new_ctx.command:
+            await ctx.reply(f"Command `{command}` not found.")
+            return
+
+        # Run the command
+        await self.bot.invoke(new_ctx)
+    
     @commands.command(name="cls")
     @commands.is_owner()
     async def clear_console(self, ctx:commands.Context):
-        os.system("clear")
+        os.system("cls")
         await ctx.reply("Console cleared!")
 
 def setup(bot):

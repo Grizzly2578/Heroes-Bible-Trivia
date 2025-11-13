@@ -14,7 +14,7 @@ class events(commands.Cog):
       async with msg.channel.typing():
         embed = nextcord.Embed(
           title = "JONAH GOT FOUND",
-          description = f"**Hi There!**\n*This bot is currently in development mode, but we hope you can enjoy your experience with this bot while on discord.* \n\n<:GUI:953128943974776913> **The Prefix here is:** `{self.bot.get_msg_prefix(self.bot, msg)}` \n\n\n**Thanks For Your Understanding!**",
+          description = f"**Hi There!**\n*This bot is currently in development mode, but we hope you can enjoy your experience with this bot while on discord.* \n\n<:GUI:953128943974776913> **The Prefix here is:** `{await self.bot.get_msg_prefix(self.bot, msg)}` \n\n\n**Thanks For Your Understanding!**",
           color = 0x15D034
         )
         await msg.reply(embed=embed)

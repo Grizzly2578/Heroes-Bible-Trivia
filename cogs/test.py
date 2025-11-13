@@ -32,13 +32,7 @@ class test(commands.Cog):
     @commands.command(name="test")
     @commands.is_owner()
     async def test_command(self, ctx: commands.Context):
-        users=json.load(open("save.json", "r"))
-        for user in users:
-            users[user]['wrong_answers'] = 0
-        with open("save.json", "w") as f:
-            users = json.dump(users, f, indent=4, sort_keys=True)
-        
-        await ctx.reply(content="true")
+        await ctx.reply("Hello from Introduciton to Computing Class")
 
 
 def setup(bot):

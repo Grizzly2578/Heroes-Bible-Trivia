@@ -1,8 +1,10 @@
 import json
 import nextcord
+import aiosqlite
+import nextcord as discord
+
 from nextcord import Interaction, ButtonStyle
 from nextcord.ui import View, Button
-from config import discord, owners, new_user, on_cooldown, add_command_count, zero_effect_fix, zero_fix
 from nextcord.ext import commands
 
 not_enough = discord.Embed(
@@ -10,35 +12,42 @@ not_enough = discord.Embed(
     description="You Don't Have Enough Manna To Buy This Item",
     color=0x6CBA74)
 
-
 async def shop_embed(user, item):
-    with open("effect_shop.json", "r") as f:
-        shop = json.load(f)
-    with open("save.json", "r") as k:
-        users = json.load(k)
+    async with aiosqlite.connect('data.db') as db:
+        # Fetch the item details from the effects_shop table
+        async with db.execute('SELECT name, icon, image, effect_id, price, description, status FROM effects_shop WHERE effect_id = ?', (item,)) as cursor:
+            effect_data = await cursor.fetchone()
+            if not effect_data:
+                return discord.Embed(
+                    title="WHICH ONE?",
+                    description="We Don't Think That Effect Is In Our List, Sorry.",
+                    color=0x5BB5BA
+                )
 
-    if str(user.id) not in users:
-        await new_user(user)
-    name = shop[item]['name']
-    icon = shop[item]['icon']
-    image = shop[item]['image']
-    id = shop[item]['id']
-    price = shop[item]['price']
-    description = shop[item]['description']
+        # Unpack the effect data
+        name, icon, image, effect_id, price, description, status = effect_data
 
-    if item in list(users[str(user.id)]['effects']):
-        count = users[str(user.id)]['effects'][item]['count']
-    else:
-        count = 0
-    if shop[item]['status'] == "unusable":
-        description = "**Work in Progress**"
-    embed = discord.Embed(
-        title=f"{name} ({count} owned)",
-        description=
-        f"> {description}\n\n<:GUI:953128943974776913> ID `{id}`\n**Buy** - 🌾`{price}`",
-        color=0xF7D600)
-    embed.set_thumbnail(url=image)
-    return embed
+        # Fetch the user's owned count of the effect from the effects table
+        async with db.execute('SELECT count FROM effects WHERE user_id = ? AND effect_name = ?', (str(user.id), item)) as cursor:
+            user_effect = await cursor.fetchone()
+            count = user_effect[0] if user_effect else 0
+
+        # Update description if the effect is unusable
+        if status == "unusable":
+            description = "**Work in Progress**"
+
+        # Create the embed
+        embed = discord.Embed(
+            title=f"{name} ({count} owned)",
+            description=(
+                f"> {description}\n\n"
+                f"<:GUI:953128943974776913> ID `{effect_id}`\n"
+                f"**Buy** - 🌾`{price}`"
+            ),
+            color=0xF7D600
+        )
+        embed.set_thumbnail(url=image)
+        return embed
 
 
 #Class And Buttons
@@ -66,6 +75,15 @@ class shop_view(nextcord.ui.View):
         self.minus1.disabled = True
         await self.message.edit(view=self)
 
+    async def get_item_cost(self, item):
+        async with aiosqlite.connect('data.db') as db:
+            async with db.execute('SELECT price FROM effects_shop WHERE name = ?', (item,)) as cursor:
+                result = await cursor.fetchone()
+                if result:
+                    return result[0] * self.ammount
+                else:
+                    return 0
+
     #Button Abraham
     @nextcord.ui.button(emoji="<:Abraham:985787855588704256>", row=0)
     async def abraham_callback(self, button: nextcord.ui.Button,
@@ -79,9 +97,7 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -105,9 +121,7 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -130,10 +144,7 @@ class shop_view(nextcord.ui.View):
             await interaction.response.send_message(embed=steal,
                                                     ephemeral=True)
         else:
-            self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -158,14 +169,12 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.ammount += 1
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
             if self.current_item == None:
                 self.cost_callback.label = f"ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 if self.ammount != 0:
                     self.ammount_callback.label = f"ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNT:{self.ammount}ㅤㅤㅤㅤㅤㅤㅤ"
             else:
-                self.cost = shop[self.current_item]['price'] * self.ammount
+                self.cost = await self.get_item_cost(self.current_item)
                 if self.cost == 0:
                     self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                     self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -187,9 +196,7 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -213,9 +220,7 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -239,9 +244,7 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -277,8 +280,8 @@ class shop_view(nextcord.ui.View):
                 with open("save.json", "r") as f:
                     users = json.load(f)
                 user = interaction.user
-                if str(user.id) not in users:
-                    await new_user(user)
+                if self.cog.bot.ensure_user_in_db(user.id) == False:
+                    await self.cog.bot.new_user(user)
                     pass
                 if users[str(user.id)]['manna'] < self.cost:
                     await interaction.response.edit_message(embed=not_enough,
@@ -339,9 +342,7 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -365,9 +366,7 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -391,9 +390,7 @@ class shop_view(nextcord.ui.View):
                                                     ephemeral=True)
         else:
             self.current_item = item
-            with open("effect_shop.json", "r") as f:
-                shop = json.load(f)
-            self.cost = shop[self.current_item]['price'] * self.ammount
+            self.cost = await self.get_item_cost(item)
             if self.cost == 0:
                 self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                 self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -423,14 +420,12 @@ class shop_view(nextcord.ui.View):
                     "Amount Cannot Be Zero", ephemeral=True)
             else:
                 self.ammount -= 1
-                with open("effect_shop.json", "r") as f:
-                    shop = json.load(f)
                 if self.current_item == None:
                     self.cost_callback.label = f"ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                     if self.ammount != 0:
                         self.ammount_callback.label = f"ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNT:{self.ammount}ㅤㅤㅤㅤㅤㅤㅤ"
                 else:
-                    self.cost = shop[self.current_item]['price'] * self.ammount
+                    self.cost = await self.get_item_cost(self.current_item)
                     if self.cost == 0:
                         self.cost_callback.label = "ㅤㅤㅤㅤㅤ      ㅤㅤPRICEㅤㅤㅤ  ㅤㅤㅤㅤㅤ "
                         self.ammount_callback.label = "ㅤㅤㅤㅤㅤㅤㅤㅤAMOUNTㅤㅤㅤㅤㅤㅤㅤ  "
@@ -458,12 +453,21 @@ class effect(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
+    async def get_item_cost(self, item):
+        async with aiosqlite.connect('data.db') as db:
+            async with db.execute('SELECT price FROM effects_shop WHERE name = ?', (item,)) as cursor:
+                result = await cursor.fetchone()
+                if result:
+                    return result[0] * self.ammount
+                else:
+                    return 0
+
     @commands.group(name="effect",
                     aliases=["effects", "fx"],
                     invoke_without_command=True)
     @commands.cooldown(1, 5, commands.BucketType.user)
     async def effect(self, ctx, user: discord.Member = None):
-        await zero_effect_fix()
+        await self.bot.zero_effect_fix()
         with open("save.json", "r") as f:
             users = json.load(f)
 
@@ -479,7 +483,7 @@ class effect(commands.Cog):
                 embed.add_field(
                     name=f"SUB-COMMANDS",
                     value=
-                    f"`{self.bot.get_msg_prefix(self.bot, ctx)}effects` **shop** \n`{self.bot.get_msg_prefix(self.bot, ctx)}effects` **buy** \nㅤ",
+                    f"`{await self.bot.get_msg_prefix(self.bot, ctx)}effects` **shop** \n`{await self.bot.get_msg_prefix(self.bot, ctx)}effects` **buy** \nㅤ",
                     inline=False)
                 embed.set_thumbnail(url='https://i.imgur.com/8ktFYeO.png')
                 embed.set_footer(text="\nTHE EFFECTS ARE EFFECTIVE")
@@ -521,8 +525,8 @@ class effect(commands.Cog):
         else:
 
             user = ctx.author
-            if str(user.id) not in users:
-                await new_user(user)
+            if self.cog.bot.ensure_user_in_db(user.id) == False:
+                await self.cog.bot.new_user(user)
                 embed = discord.Embed(
                     title="WHERE SHOULD I PUT IT?",
                     description="You Don't Have A Satchel, Buy `1` At The Shop",
@@ -545,6 +549,7 @@ class effect(commands.Cog):
                     await ctx.reply(embed=embed)
 
                 else:
+                    prefix = await self.bot.get_msg_prefix(self.bot, ctx)
                     embed = discord.Embed(
                         title="YOUR SATCHEL",
                         description=
@@ -553,7 +558,7 @@ class effect(commands.Cog):
                     embed.add_field(
                         name=f"SUB-COMMANDS",
                         value=
-                        f"`{self.bot.get_msg_prefix(self.bot, ctx)}effects` **shop** \n`{self.bot.get_msg_prefix(self.bot, ctx)}effects` **buy** \nㅤ",
+                        f"`{prefix}effects` **shop** \n`{prefix}effects` **buy** \nㅤ",
                         inline=False)
                     embed.set_thumbnail(url='https://i.imgur.com/8ktFYeO.png')
                     embed.set_footer(text="\nTHE EFFECTS ARE EFFECTIVE")
@@ -630,7 +635,7 @@ class effect(commands.Cog):
                         f"> {description}\n\n<:GUI:953128943974776913> ID `{id}`\n**Buy** - 🌾`{price}`",
                         color=0xF7D600)
                     embed.set_thumbnail(url=image)
-                    await zero_fix()
+                    await self.bot.zero_fix()
                     await ctx.reply(embed=embed)
                 else:
                     count = 0
@@ -640,7 +645,7 @@ class effect(commands.Cog):
                         f"> {description}\n\n<:GUI:953128943974776913> ID `{id}`\n**Buy** - 🌾`{price}`",
                         color=0xF7D600)
                     embed.set_thumbnail(url=image)
-                    await zero_fix()
+                    await self.bot.zero_fix()
                     await ctx.reply(embed=embed)
             else:
                 unknown = discord.Embed(
@@ -648,31 +653,30 @@ class effect(commands.Cog):
                     description=
                     "We Don't Think That Effect Is In Our List, Sorry.",
                     color=0x5BB5BA)
-                await zero_fix()
+                await self.bot.zero_fix()
                 await ctx.reply(embed=unknown)
 
     @effect.error
     async def effect_error(self, ctx: commands.Context, error):
-        await on_cooldown(ctx, error)
+        await self.bot.on_cooldown(ctx, error)
 
     @effect.after_invoke
     async def effect_cooldown(self, ctx):
-        await add_command_count(ctx.author)
-        for id in owners:
+        await self.bot.add_command_count(ctx.author)
+        for id in self.bot.owner_ids:
             if id == ctx.author.id:
                 ctx.command.reset_cooldown(ctx)
 
     @effect_shop.error
     async def effect_shop_error(self, ctx: commands.Context, error):
-        await on_cooldown(ctx, error)
+        await self.bot.on_cooldown(ctx, error)
 
     @effect_shop.after_invoke
     async def effect_shop_cooldown(self, ctx):
-        await add_command_count(ctx.author)
-        for id in owners:
+        await self.bot.add_command_count(ctx.author)
+        for id in self.bot.owner_ids:
             if id == ctx.author.id:
                 ctx.command.reset_cooldown(ctx)
-
-
+                
 def setup(bot):
     bot.add_cog(effect(bot))

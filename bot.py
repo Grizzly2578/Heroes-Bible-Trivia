@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
+import aiosqlite
 import nextcord
+import asyncio
 import random
 import json
 import os
@@ -29,11 +31,28 @@ class Bot(commands.Bot):
                         f'Could not load extension {filename[:-3]} due to {exc.__class__.__name__}: {exc}'
                     )
 
-    def get_msg_prefix(self,bot, message):
+        self.profiles = self.load_json('assets/profiles.heroes')
+        
+    def load_json(self, filename):
+        with open(filename, 'r') as f:
+            data = json.load(f)
+        return data
+    
+    def data(self, user=None):
+        users = self.load_json('save.json')
+        if user is None:
+            return users
+        user = str(user)
+        if user in users:
+            return users[user]  # Return the user's data
+        else:
+            return None  # Return None if the user is not found
+
+    def _get_msg_prefix(self, bot, message):
         try:
-            with open('config.json', 'r') as f:
-                config = json.load(f)
-                return config['prefixes'][str(message.guild.id)]
+            config = self.load_json('config.json')
+            return config['prefixes'][str(message.guild.id)]
+            
 
         except KeyError:  # if the guild's prefix cannot be found in 'prefixes.json'
             with open('config.json', 'r') as k:
@@ -51,7 +70,30 @@ class Bot(commands.Bot):
         except:
             return config['prefixes']['default']
 
+    async def ensure_user_in_db(self, user_id):
+        async with aiosqlite.connect('data.db') as db:
+            # Check if the user exists in the database
+            async with db.execute('SELECT 1 FROM users WHERE user_id = ?', (str(user_id),)) as cursor:
+                result = await cursor.fetchone()
+                return result is not None  # Return True if the user exists, False otherwise
 
+    async def get_msg_prefix(self, bot, message):
+        if message.guild == None:
+            return '+'
+        guild_id = str(message.guild.id)  # Convert guild ID to string
+        async with aiosqlite.connect('data.db') as db:
+            # Try to fetch the prefix for the guild from the database
+            async with db.execute('SELECT prefix FROM prefixes WHERE guild_id = ?', (guild_id,)) as cursor:
+                row = await cursor.fetchone()
+                if row:
+                    return row[0]  # Return the prefix if found
+
+            # If no prefix is found, use the default prefix
+            default_prefix = '+'
+            await db.execute('INSERT OR IGNORE INTO prefixes (guild_id, prefix) VALUES (?, ?)', (guild_id, default_prefix))
+            await db.commit()
+            return default_prefix
+        
 
     async def on_ready(self):
         print(f'Logged on as {self.user} (ID: {self.user.id})')
@@ -61,12 +103,11 @@ class Bot(commands.Bot):
             url='https://www.youtube.com/watch?v=zi_vZLjg_3o'))
 
     async def on_guild_join(self, guild):
-        with open('config.json', 'r') as k:
-            config = json.load(k)
-        config['prefixes'][str(guild.id)] = config['prefixes']['default']
-
-        with open('config.json', 'w') as j:
-            json.dump(config, j, indent=4)
+        async with aiosqlite.connect('data.db') as db:
+            # Insert the default prefix for the new guild
+            default_prefix = '+'
+            await db.execute('INSERT OR IGNORE INTO prefixes (guild_id, prefix) VALUES (?, ?)', (str(guild.id), default_prefix))
+            await db.commit()
 
         channel = bot.get_channel(991657740525129768)
 
@@ -91,14 +132,11 @@ class Bot(commands.Bot):
         await channel.send(embed=embed)
 
     async def on_guild_remove(guild):
-        with open('config.json', 'r') as f:  #read the file
-            config = json.load(f)
-
-        config['prefixes'].pop(str(guild.id))  #find the guild.id that bot was removed from
-
-        with open('config.json',
-                  'w') as f:  #deletes the guild.id as well as its prefix
-            json.dump(config, f, indent=4)
+        async with aiosqlite.connect('data.db') as db:
+            # Remove the guild's prefix from the database
+            await db.execute('DELETE FROM prefixes WHERE guild_id = ?', (str(guild.id),))
+            await db.commit()
+            
         channel = bot.get_channel(991657740525129768)
 
         total_text_channels = len(guild.text_channels)
@@ -142,68 +180,163 @@ class Bot(commands.Bot):
         #         await hook.delete()
 
     async def new_user(self, user):
-        with open("save.json", "r") as f:
-            users = json.load(f)
-            users[str(user.id)] = {}
-            users[str(user.id)]['name'] = str(user)
-            users[str(user.id)]['points'] = 0
-            users[str(user.id)]['level'] = 0
-            users[str(user.id)]['manna'] = 0
-            users[str(user.id)]['streak'] = 0
-            users[str(user.id)]['cmds_ran'] = 1
-            users[str(user.id)]['correct_answers'] = 0
-            users[str(user.id)]['bag'] = {}
-            users[str(user.id)]['effects'] = {}
-            with open("save.json", "w") as f:
-                users = json.dump(users, f, indent=4, sort_keys=True)
+        # with open("save.json", "r") as f:
+        #     users = json.load(f)
+        #     users[str(user.id)] = {}
+        #     users[str(user.id)]['bades'] = []
+        #     users[str(user.id)]['bag'] = {}
+        #     users[str(user.id)]['cmds_ran'] = 1
+        #     users[str(user.id)]['correct_answers'] = 0
+        #     users[str(user.id)]['effects'] = {}
+        #     users[str(user.id)]['level'] = 0
+        #     users[str(user.id)]['manna'] = 0
+        #     users[str(user.id)]['name'] = str(user)
+        #     users[str(user.id)]['points'] = 0
+        #     users[str(user.id)]['streak'] = 0
+        #     users[str(user.id)]['wrong_answers'] = 0
+        #     with open("save.json", "w") as f:
+        #         users = json.dump(users, f, indent=4, sort_keys=True)
+                
+        async with aiosqlite.connect('data.db') as db:
+            # Insert the user into the `users` table
+            await db.execute('''
+                INSERT OR IGNORE INTO users (
+                    user_id, badges, cmds_ran, correct_answers, level, manna, name, points, streak, wrong_answers
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                str(user.id),  # user_id
+                json.dumps([]),  # badges (empty list as JSON string)
+                1,  # cmds_ran
+                0,  # correct_answers
+                0,  # level
+                0,  # manna
+                str(user),  # name
+                0,  # points
+                0,  # streak
+                0   # wrong_answers
+            ))
 
-    async def zero_item_fix(self):
-        with open("save.json", "r") as f:
-            users = json.load(f)
-        with open("shop.json", "r") as f1:
-            shop = json.load(f1)
-            for user in list(users.keys()):
-                for item in list(shop.keys()):
-                    if item in users[user]['bag']:
-                        if users[user]['bag'][item]['count'] == 0:
-                            users[user]['bag'].pop(item)
-            with open("save.json", "w") as f:
-                users = json.dump(users, f, indent=4, sort_keys=True)
+            # Commit the changes to the database
+            await db.commit()
+
+    async def zero_item_fix(self, user_id):
+        async with aiosqlite.connect('data.db') as db:
+            # Delete items from the bag table where the count is zero
+            await db.execute('''
+                DELETE FROM bag
+                WHERE user_id = ? AND count = 0
+            ''', (user_id,))
+            await db.commit()
+            
+    async def zero_effect_fix(self):
+        async with aiosqlite.connect('data.db') as db:
+            await db.execute('''
+                DELETE FROM effects
+                WHERE count = 0
+            ''')
+            await db.commit()
 
     async def update_user_manna(self, user, mode, value):
-        with open("save.json", "r") as f: users = json.load(f)
-        if mode.lower() == 'add':
-            users[str(user.id)]['manna'] += value
-        elif mode.lower() == 'subtract':
-            users[str(user.id)]['manna'] -= value
-        with open("save.json", "w") as f:
-            users = json.dump(users, f, indent=4, sort_keys=True)
+        async with aiosqlite.connect('data.db') as db:
+            if mode.lower() == 'add':
+                # Add the value to the user's manna
+                await db.execute('''
+                    UPDATE users
+                    SET manna = manna + ?
+                    WHERE user_id = ?
+                ''', (value, str(user.id)))
+            elif mode.lower() == 'subtract':
+                # Subtract the value from the user's manna
+                await db.execute('''
+                    UPDATE users
+                    SET manna = manna - ?
+                    WHERE user_id = ?
+                ''', (value, str(user.id)))
+            await db.commit()  # Commit the changes to the database
+        return mode, value
+    
+    async def update_user_item(self, user, mode, item, value):
+        async with aiosqlite.connect('data.db') as db:
+            if mode.lower() == 'add':
+                # Add the value to the user's item
+                await db.execute('''
+                    UPDATE bag
+                    SET count = count + ?
+                    WHERE user_id = ? AND item = ?
+                ''', (value, str(user.id), item))
+            elif mode.lower() == 'subtract':
+                # Subtract the value from the user's manna
+                await db.execute('''
+                    UPDATE bag
+                    SET count = count - ?
+                    WHERE user_id = ? AND item = ?
+                ''', (value, str(user.id), item))
+            elif mode.lower() == 'set':
+                # Set the value of the user's item
+                # Check if the item exists in the bag
+                async with db.execute('''
+                    SELECT count FROM bag
+                    WHERE user_id = ? AND item = ?
+                ''', (str(user.id), item)) as cursor:
+                    row = await cursor.fetchone()
+                    if row:
+                        # If the item exists, update its count
+                        await db.execute('''
+                            UPDATE bag
+                            SET count = ?
+                            WHERE user_id = ? AND item = ?
+                        ''', (value, str(user.id), item))
+                    else:
+                        # If the item does not exist, insert it with the specified count
+                        await db.execute('''
+                            INSERT INTO bag (user_id, item, count)
+                            VALUES (?, ?, ?)
+                        ''', (str(user.id), item, value))
+            await db.commit()  # Commit the changes to the database
+            await self.zero_item_fix(user.id)  # Call the zero_item_fix function
         return mode, value
 
-    async def update_user_item(self, user, mode, item, value):
-        with open("save.json", "r") as f: users = json.load(f)
-        user_bag = users[str(user.id)]['bag']
-        if mode == 'add':
-            user_bag[item]['count'] += value
-        elif mode == 'subtract':
-            user_bag[item]['count'] -= value
-        with open("save.json", "w") as f:
-            users = json.dump(users, f, indent=4, sort_keys=True)
-        await self.zero_item_fix()
-        return mode, item, value
+    # async def update_user_item(self, user, mode, item, value):
+    #     with open("save.json", "r") as f: users = json.load(f)
+    #     user_bag = users[str(user.id)]['bag']
+    #     if mode == 'add':
+    #         user_bag[item]['count'] += value
+    #     elif mode == 'subtract':
+    #         user_bag[item]['count'] -= value
+    #     with open("save.json", "w") as f:
+    #         users = json.dump(users, f, indent=4, sort_keys=True)
+    #     await self.zero_item_fix()
+    #     return mode, item, value
 
     async def add_command_count(self, user):
-        with open("save.json", "r") as f:
-            users = json.load(f)
-        if str(user.id) not in users:
-            await self.new_user(user)
-        else:
-            with open("save.json", "r") as f:
-                users = json.load(f)
-                users[str(user.id)]['name'] = str(user)
-                users[str(user.id)]['cmds_ran'] += 1
-            with open("save.json", "w") as f:
-                users = json.dump(users, f, indent=4, sort_keys=True)
+        async with aiosqlite.connect('data.db') as db:
+            # Check if the user exists in the database
+            async with db.execute('SELECT cmds_ran FROM users WHERE user_id = ?', (str(user.id),)) as cursor:
+                row = await cursor.fetchone()
+                if row:
+                    # If the user exists, increment the command count
+                    await db.execute('''
+                    UPDATE users
+                    SET cmds_ran = cmds_ran + 1, name = ?
+                    WHERE user_id = ?
+                    ''', (str(user), str(user.id)))
+                else:
+                    # If the user does not exist, create a new user
+                    await self.new_user(user)
+                    # Increment the command count for the newly created user
+                    await db.execute('''
+                    UPDATE users
+                    SET cmds_ran = cmds_ran + 1
+                    WHERE user_id = ?
+                    ''', (str(user.id),))
+                await db.commit()
+                
+    async def _zero_fix(self):
+        
+        return
+    
+    async def _update_name(self, user):
+        return
 
     async def zero_fix(self):
         with open("save.json", "r") as f:
@@ -310,22 +443,7 @@ class Bot(commands.Bot):
         else:
             return
 
-    def create_embed(self, bot, ctx, page=0, inline=False):
-        help_commands = json.load(open("commands.json"))
-        page = page % len(list(help_commands['default']))
-        pageNum = list(help_commands['default'])[page]
-        embed = nextcord.Embed(
-            title=f"THE COMMANDS",
-            description=
-            "These are the commands you can use to \nactivate the features of this discord bot.",
-            color=0xFFD500)
-        embed.set_thumbnail(url=f"https://i.imgur.com/n2Fba9e.png")
-        embed.set_footer(text="PHILIPPIANS 4:13")
-        for key, val in help_commands['default'][pageNum].items():
-            embed.add_field(name=f"`{self.get_msg_prefix(bot, ctx)}`{key}",
-                            value=val,
-                            inline=inline)
-        return embed
+    
 
 
 

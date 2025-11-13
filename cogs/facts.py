@@ -1,6 +1,7 @@
 import json
 import random
 import nextcord
+import aiosqlite
 
 from nextcord.ext import commands
 
@@ -12,20 +13,29 @@ class facts(commands.Cog):
 
   @commands.command(name="fact", aliases=['facts'])
   @commands.cooldown(1, 3, commands.BucketType.user)
-  async def fact(self, ctx:commands.Context):
-    with open("facts.json", "r") as f:
-      fax = json.load(f)
-    randomnum = random.randint(1, len(fax))
+  async def fact(self, ctx: commands.Context):
+      async with aiosqlite.connect('data.db') as db:
+          # Count the total number of facts in the database
+          async with db.execute('SELECT COUNT(*) FROM facts') as cursor:
+              result = await cursor.fetchone()
+              total_facts = result[0]
 
-    
-    fact = fax[randomnum - 1]
+          if total_facts == 0:
+              await ctx.reply("No facts are available in the database.")
+              return
 
-    embed = nextcord.Embed(
-      title="Fact!",
-      description=f"{fact}"
-    )
+          # Select a random fact
+          random_id = random.randint(1, total_facts)
+          async with db.execute('SELECT fact FROM facts WHERE id = ?', (random_id,)) as cursor:
+              fact = (await cursor.fetchone())[0]
 
-    await ctx.reply(embed=embed)
+      # Create and send the embed
+      embed = nextcord.Embed(
+          title="Fact!",
+          description=f"{fact}",
+          color=0x242429
+      )
+      await ctx.reply(embed=embed)
   
   @fact.after_invoke
   async def fact_invoke(self, ctx):
@@ -44,21 +54,21 @@ class facts(commands.Cog):
   
   @slash_command(
     name="add_fact",
-    description="Add's a fact to the facts list",
+    description="Add a fact to the facts list",
     guild_ids=[944155967011041340]
-  )
-  async def add_fact(self, interaction:Interaction,
+)
+  async def add_fact(self, interaction: Interaction,
                     fact_input: str = SlashOption(
-                            name="fact",
-                            description="The Fact You want to add",
-                            required=True
-                          )):
-    with open("facts.json", "r") as f:
-      fax = json.load(f)
-      fax.append(fact_input)
-    with open("facts.json", "w") as f:
-      json.dump(fax, f, indent=4)
-    await interaction.response.send_message(content=f"sucessfully added\n{fact_input}")
+                        name="fact",
+                        description="The fact you want to add",
+                        required=True
+                    )):
+      async with aiosqlite.connect('data.db') as db:
+          # Insert the new fact into the database
+          await db.execute('INSERT INTO facts (fact) VALUES (?)', (fact_input,))
+          await db.commit()
+
+      await interaction.response.send_message(content=f"Successfully added:\n{fact_input}")
 
 
 def setup(bot):

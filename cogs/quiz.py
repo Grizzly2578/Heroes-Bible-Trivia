@@ -36,6 +36,12 @@ class trivia_buttons(View):
     async def on_timeout(self):
         await self.disabled_button()
 
+    async def _correct_answer(self, user):
+        return
+    
+    async def _incorrect_answer(self, user):
+        return
+
     async def correct_answer(self, user):
         await self.bot.zero_fix()
         await self.bot.update_name(user)
@@ -270,6 +276,7 @@ class quiz_cog(commands.Cog):
 
     def __init__(self, bot):
         self.bot = bot
+        self.answer = None
 
     @commands.cooldown(1, 3, commands.BucketType.user)
     @commands.command(name="trivia", aliases=['t'])
@@ -316,7 +323,7 @@ class quiz_cog(commands.Cog):
     @commands.command(name="ans")
     @commands.is_owner()
     async def ans(self, ctx: commands.Context):
-        await ctx.reply(self.answer)
+        await ctx.reply(str(self.answer))
 
     @trivia.after_invoke
     async def reset_cooldown(self, ctx):

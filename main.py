@@ -112,7 +112,7 @@ for filename in os.listdir('./cogs'):
     if filename.endswith('.py') and not filename.startswith("_"):
         initial_extensions.append("cogs." + filename[:-3])
         bot.load_extension(f"cogs.{filename[:-3]}")
-
+    
 token = "OTgzOTE2MDQxMzg0MTEyMTY4.GN5ZrW.4NxQqDMfGcBAbDRk0dOtoi3xLWGdqctXj6haHU"
 keep_alive()
 bot.run(token, reconnect=True)
